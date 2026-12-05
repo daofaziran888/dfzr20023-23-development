@@ -32,18 +32,26 @@ class Store:
 
     @contextmanager
     def edit(self, module):
-        with closing(self.connect()) as db, db:
+        db = self.connect()
+        try:
             db.execute("BEGIN IMMEDIATE")
             records = self.read(db, module)
             token = self.active.set((db, module, records))
             try:
-                yield
+                yield records
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules (name, records) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
             finally:
                 self.active.reset(token)
+        finally:
+            db.close()
 
     @staticmethod
     def read(db, module):

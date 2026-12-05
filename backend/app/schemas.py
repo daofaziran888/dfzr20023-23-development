@@ -29,3 +29,12 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 整改闭环编排需要的上下文（合规办理结案、离线终端回填、班组领取等）
+    operator: str | None = None
+    case_code: str | None = None
+    point_code: str | None = None
+    terminal_id: str | None = None
+    proofs: list[dict[str, Any]] = Field(default_factory=list)
+    values: dict[str, Any] = Field(default_factory=dict)
+
+    model_config = {"extra": "allow"}

@@ -60,6 +60,14 @@
             >
               {{ action }}
             </button>
+            <RouterLink
+              v-if="remediationCaseCode(row)"
+              class="link remediation-link"
+              :to="`/remediation/cases/${remediationCaseCode(row)}`"
+              :data-testid="`remediation-link-${row.id}`"
+            >
+              {{ meta.key === 'audit_check' ? '整改闭环回执' : '现场验收联单' }}
+            </RouterLink>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -176,6 +184,12 @@ async function runAction(action: string, row: EntryRow) {
   }
 }
 
+/** 环境评估 E5 / 合规检查 E5 记录挂接整改闭环案件时，提供回到原申请联单的入口。 */
+function remediationCaseCode(row: EntryRow): string {
+  const code = row['整改闭环案件'] ?? row['闭环案件']
+  return code === undefined || code === null || code === '' ? '' : String(code)
+}
+
 let requestNumber = 0
 async function reload() {
   const current = ++requestNumber
@@ -192,3 +206,11 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.remediation-link {
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+</style>

@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import ROUTERS
+from app.routers import REMEDIATION_PREFIXES, ROUTERS, remediation_router
 from app.store import store
 
 app = FastAPI(title="海洋牧场监测管理平台", version="1.0.0")
@@ -33,6 +33,11 @@ def overview() -> dict[str, object]:
     """运营概览：把各业务模块的待处理量汇总成看板卡片。"""
     return store.overview()
 
+
+# 整改闭环路由必须先于 /api/{module}/{entry_id} 资源路由注册，
+# 否则 /api/remediation/cases 这类三段路径会被资源路由按 int 入口抢先匹配。
+for prefix in REMEDIATION_PREFIXES:
+    app.include_router(remediation_router.router, prefix=prefix)
 
 # 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
 # 否则固定路径会被动态路径抢先匹配。

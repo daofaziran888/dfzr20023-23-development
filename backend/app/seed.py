@@ -3,6 +3,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.remediation_support import (
+    canonical_json,
+    encode_photo,
+    evidence_manifest,
+    make_demo_png,
+    sha256_bytes,
+    sign_text,
+)
+
 SEED_ROWS: dict[str, list[dict[str, Any]]] = {
     "aquafarm": [
         {
@@ -397,6 +406,18 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "评估机构": "省海洋环境监测中心", "整改要求": "继续保持现有管理措施",
             "负责人": "陈海生"
         },
+        {
+            "id": 6, "status": "已确认", "pending": False, "abnormal": True,
+            "评估日期": "2026-11-28", "评估区域": "东区 E5（东部养殖区5号评估单元）",
+            "评估指标": "尾水排放与取样点整改复核",
+            "评估结论": "E5 单元 P1、P2 两个取样点整改前指标异常，须凭现场验收联单逐点闭环",
+            "评估机构": "市海洋环境监测中心",
+            "整改要求": "P1 更换尾水排口过滤格栅并清淤；P2 修复出水渠沉淀挡板；两点均须提交整改现场照片并通过验签",
+            "负责人": "陈海生",
+            "评估编号": "E5",
+            "整改闭环案件": "E5",
+            "现场验收联单号": "XCYS-E5-20261205-01"
+        },
     ],
     "trace_link": [
         {
@@ -658,5 +679,221 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "检查内容": "养殖投入品使用记录", "检查结论": "记录完整、用药规范",
             "整改通知": "无", "整改期限": "—", "责任人": "陈海生"
         },
+        {
+            "id": 6, "status": "待确认", "pending": True, "abnormal": True,
+            "检查日期": "2026-12-05", "检查部门": "市海洋与渔业局",
+            "检查内容": "东区 E5 环境评估整改现场验收与合规复查（P1/P2 两个取样点）",
+            "检查结论": "整改闭环待现场验收联单：P1 证据已验签，P2 证据补报与核验进行中",
+            "整改通知": "E5-P1、E5-P2 须分别提交同一评估、同一点位的整改现场证据并验签，凭整改闭环回执办理结案",
+            "整改期限": "2026-12-10", "责任人": "林育贤",
+            "检查编号": "AUD-E5-20261205-06",
+            "关联评估": "E5",
+            "闭环案件": "E5",
+            "现场验收联单号": "XCYS-E5-20261205-01",
+            "整改闭环回执编号": None,
+            "闭环状态": "整改中"
+        },
     ],
 }
+
+
+def build_e5_remediation_seed() -> list[dict[str, Any]]:
+    """构造东区 E5 整改闭环案件的初始聚合状态。
+
+    初始剧本：P1 证据已到且已完成异步验签与经办结论（实际照片可随时回看）；
+    P2 尚未补报证据，验签任务等待离线复核终端回填或合规接班领取。
+    """
+    p1_png = make_demo_png(scene="p1")
+    p1_b64 = encode_photo(p1_png)
+    p1_hash = sha256_bytes(p1_png)
+    p1_first_at = "2026-12-04 16:05:12"
+
+    p1_evidence = {
+        "evidence_no": "EV-E5-P1-20261204-0001",
+        "case_code": "E5",
+        "assessment_code": "E5",
+        "point_code": "P1",
+        "file_name": "E5-P1-过滤格栅更换后现场照片.png",
+        "content_type": "image/png",
+        "content_b64": p1_b64,
+        "content_hash": p1_hash,
+        "size": len(p1_png),
+        "operator": "黄志强",
+        "source": "现场人员提交",
+        "note": "P1 尾水排口更换过滤格栅、清淤后的现场照片",
+        "idempotency_key": "E5-P1-PHOTO-20261204-01",
+        "first_accepted_at": p1_first_at,
+        "accepted_at": p1_first_at,
+        "upload_attempts": [
+            {"seq": 1, "at": p1_first_at, "actor": "黄志强", "channel": "现场上传",
+             "status": "已受理", "detail": "照片上传完成并受理，生成证据号"}
+        ],
+    }
+    p1_manifest = canonical_json(evidence_manifest("E5", "E5", p1_evidence))
+    p1_signature = sign_text(p1_manifest)
+    p1_verification = {
+        "verification_id": "VF-E5-P1-20261204-0001",
+        "case_code": "E5",
+        "point_code": "P1",
+        "evidence_no": p1_evidence["evidence_no"],
+        "channel": "异步验收端",
+        "verifier": "验收端自动验签服务",
+        "terminal_id": None,
+        "operator": "验收端",
+        "algorithm": "HMAC-SHA256",
+        "manifest": p1_manifest,
+        "signature": p1_signature,
+        "status": "已验签",
+        "valid": True,
+        "signed_at": "2026-12-04 16:06:02",
+        "verified_at": "2026-12-04 16:06:02",
+        "result": "验签通过：证据与 E5/P1 评估点位绑定一致，HMAC 校验成功",
+    }
+
+    case = {
+        "id": 1,
+        "case_code": "E5",
+        "case_no": "ZG-E5-2026-001",
+        "acceptance_form_no": "XCYS-E5-20261205-01",
+        "title": "东区 E5 取样点整改现场验收联单",
+        "zone": "东区",
+        "team": "东区整改一班",
+        "team_leader": "梁栋",
+        "assessment_code": "E5",
+        "env_assess_id": 6,
+        "audit_check_id": 6,
+        "inspection_lead": "郑立行",
+        "compliance_officer": "林岚",
+        "offline_terminal_id": "OFFLINE-TERM-E5-01",
+        "offline_terminal_operator": "吴复核",
+        "compliance_successor": "周明",
+        "status": "整改中",
+        "created_at": "2026-12-01 09:00:00",
+        "updated_at": "2026-12-04 16:30:00",
+        "counters": {
+            "EV:E5:P1:20261204": 1,
+            "VF:E5:P1:20261204": 1,
+            "EV:E5:P2:20261205": 0,
+            "VF:E5:P2:20261205": 0,
+            "CR:E5:20261205": 0,
+            "HZ:E5:20261205": 0,
+            "UP:E5": 0,
+            "VT:E5": 0,
+        },
+        "points": [
+            {
+                "point_code": "P1",
+                "point_name": "E5-P1 号取样点（尾水排口北侧）",
+                "requirement": "更换破损尾水过滤格栅并完成排口清淤；提交整改后现场照片，经异步验收端验签",
+                "responsible": "黄志强",
+                "role": "现场经办人",
+                "status": "已办结",
+                "evidence_nos": [p1_evidence["evidence_no"]],
+                "verification_ids": [p1_verification["verification_id"]],
+                "conclusion_result": "完成",
+                "conclusion": "已按整改要求更换过滤格栅并完成排口清淤，现场照片所示设施与整改要求逐项一致，申请销项。",
+                "concluded_by": "黄志强",
+                "concluded_at": "2026-12-04 16:30:00",
+            },
+            {
+                "point_code": "P2",
+                "point_name": "E5-P2 号取样点（养殖池出水渠）",
+                "requirement": "修复出水渠沉淀挡板并补报整改后现场照片；证据须经验收端或离线复核终端真实验签",
+                "responsible": "黄志强",
+                "role": "现场经办人",
+                "status": "待收证",
+                "evidence_nos": [],
+                "verification_ids": [],
+                "conclusion_result": None,
+                "conclusion": None,
+                "concluded_by": None,
+                "concluded_at": None,
+            },
+        ],
+        "evidence": [p1_evidence],
+        "verifications": [p1_verification],
+        "upload_sessions": [],
+        "tasks": [
+            {
+                "task_id": "T-E5-P1-EVIDENCE",
+                "case_code": "E5", "point_code": "P1", "kind": "收证",
+                "title": "P1 整改现场证据收集",
+                "assignee": "黄志强", "role": "现场经办人",
+                "status": "已完成", "created_at": "2026-12-01 09:10:00",
+                "completed_at": p1_first_at,
+                "channel": "现场上传",
+            },
+            {
+                "task_id": "T-E5-P1-VERIFY",
+                "case_code": "E5", "point_code": "P1", "kind": "验签",
+                "title": "P1 照片异步验签",
+                "assignee": "验收端自动验签服务", "role": "验收端",
+                "status": "已完成", "created_at": p1_first_at,
+                "completed_at": p1_verification["verified_at"],
+                "verification_id": p1_verification["verification_id"],
+            },
+            {
+                "task_id": "T-E5-P1-CONCLUSION",
+                "case_code": "E5", "point_code": "P1", "kind": "经办结论",
+                "title": "P1 对照整改要求确认并出具经办结论",
+                "assignee": "黄志强", "role": "现场经办人",
+                "status": "已完成", "created_at": "2026-12-04 16:07:00",
+                "completed_at": "2026-12-04 16:30:00",
+            },
+            {
+                "task_id": "T-E5-P2-EVIDENCE",
+                "case_code": "E5", "point_code": "P2", "kind": "收证",
+                "title": "P2 补报整改现场照片（中断重交按同一证据号合并）",
+                "assignee": "黄志强", "role": "现场经办人（东区整改一班）",
+                "status": "待处理", "created_at": "2026-12-05 08:30:00",
+                "due": "2026-12-10",
+            },
+            {
+                "task_id": "T-E5-P2-VERIFY",
+                "case_code": "E5", "point_code": "P2", "kind": "验签",
+                "title": "P2 证据真实验签：离线复核终端回填，或合规接班领取在线核验",
+                "assignee": None, "role": "核验经办人",
+                "candidates": [
+                    "OFFLINE-TERM-E5-01 离线复核终端（吴复核）",
+                    "合规接班 周明",
+                ],
+                "terminal_id": "OFFLINE-TERM-E5-01",
+                "status": "待领取", "created_at": "2026-12-05 08:31:00",
+                "due": "2026-12-10",
+            },
+            {
+                "task_id": "T-E5-P2-CONCLUSION",
+                "case_code": "E5", "point_code": "P2", "kind": "经办结论",
+                "title": "P2 对照整改要求确认并出具经办结论",
+                "assignee": "黄志强", "role": "现场经办人",
+                "status": "待处理", "created_at": "2026-12-05 08:32:00",
+                "blocked_by": ["T-E5-P2-VERIFY"],
+            },
+            {
+                "task_id": "T-E5-CLOSE",
+                "case_code": "E5", "point_code": None, "kind": "结案办理",
+                "title": "合规人员在检查记录上凭 P1/P2 两份验签证明办理结案、签出闭环回执",
+                "assignee": "林岚", "role": "合规人员",
+                "status": "等待前置点位", "created_at": "2026-12-05 08:35:00",
+                "blocked_by": ["T-E5-P2-EVIDENCE", "T-E5-P2-VERIFY", "T-E5-P2-CONCLUSION"],
+            },
+        ],
+        "close_requests": [],
+        "receipt": None,
+        "events": [
+            {"seq": 1, "at": "2026-12-01 09:00:00", "actor": "陈海生", "type": "建案",
+             "message": "环境评估 E5 确认 P1/P2 两个取样点整改要求，建立现场验收联单 XCYS-E5-20261205-01"},
+            {"seq": 2, "at": p1_first_at, "actor": "黄志强", "type": "收证",
+             "message": f"P1 现场照片上传完成，受理证据号 {p1_evidence['evidence_no']}（上传完成不等于验签）"},
+            {"seq": 3, "at": p1_verification["verified_at"], "actor": "验收端自动验签服务", "type": "验签",
+             "message": f"P1 证据完成 HMAC-SHA256 验签：{p1_verification['verification_id']}"},
+            {"seq": 4, "at": "2026-12-04 16:30:00", "actor": "黄志强", "type": "经办结论",
+             "message": "P1 对照整改要求确认完成，出具经办结论，P1 点位办结"},
+            {"seq": 5, "at": "2026-12-05 08:30:00", "actor": "东区整改一班", "type": "派工",
+             "message": "P2 补报证据任务派给黄志强；P2 验签任务等待离线终端回填或合规接班领取"},
+        ],
+    }
+    return [case]
+
+
+SEED_ROWS["remediation"] = build_e5_remediation_seed()
